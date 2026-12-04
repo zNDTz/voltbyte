@@ -1,0 +1,129 @@
+const paths = {
+  search:'<circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 4.7 4.7"/>',
+  heart:'<path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
+  settings:'<path d="m9.4 3 .5-1h4.2l.6 2 2 .9 1.9-.5 2.1 3.6-1.4 1.6.2 2.4 1.4 1.6-2.1 3.6-2-.4-2.1 1.1-.6 2h-4.2l-.6-2-2.1-1.1-2 .4-2.1-3.6L4.6 12l.1-2.4-1.4-1.6 2.1-3.6 2 .5 2-.9z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/>',
+  bag:'<path d="M5 7.5h14l1.2 13H3.8L5 7.5Z"/><path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3"/>',
+  sliders:'<path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+  sort:'<path d="M4 6h16M4 12h11M4 18h6"/>',down:'<path d="m6 9 6 6 6-6"/>',left:'<path d="m15 5-7 7 7 7"/>',right:'<path d="m9 5 7 7-7 7"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  gpu:'<path d="M2 6h19v11H3V4H1m5 13v2h9v-2"/><circle cx="8" cy="11.5" r="2.7"/><circle cx="16" cy="11.5" r="2.7"/>',
+  cpu:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx=".5"/><path d="M8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3m14-8h3m-3 4h3m-3 4h3"/>',
+  ram:'<path d="M2 6h20v11h-2v2H4v-2H2zM6 16v3m3-3v3m6-3v3m3-3v3"/><path d="M5 9h3v4H5zm6 0h3v4h-3zm6 0h2v4h-2z"/>',
+  ssd:'<rect x="2" y="6" width="20" height="12" rx="2"/><rect x="5" y="9" width="5" height="6" rx=".6"/><path d="M13 10h3m-3 3h3m3-6v10"/>',
+  hdd:'<rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="10" r="5"/><path d="m12 10 4 5M7 19h2m6 0h2"/>',
+  board:'<rect x="4" y="2" width="16" height="20" rx="1.5"/><rect x="7" y="6" width="6" height="6" rx="1"/><path d="M16 5v8M7 16h10M7 19h6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',x:'<path d="m6 6 12 12m0-12L6 18"/>',check:'<path d="m4 12 5 5 11-11"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  moon:'<path d="M21 14a9 9 0 0 1-11-11A9 9 0 1 0 21 14Z"/>', trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'
+};
+const $ = id => document.getElementById(id);
+const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
+document.querySelectorAll('[data-icon]').forEach(el => el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
+const money = n => new Intl.NumberFormat('vi-VN').format(n)+' ₫';
+const item = id => products.find(p=>p.id===id);
+const category = id => categories.find(c=>c.id===id);
+function read(key, fallback) { try {return JSON.parse(localStorage.getItem('voltbyte-'+key)) ?? fallback} catch {return fallback} }
+function save(key,value) {try {localStorage.setItem('voltbyte-'+key, JSON.stringify(value))}catch{}}
+const savedLikes=read('likes',[]);
+let likes=new Set(Array.isArray(savedLikes)?savedLikes.filter(item):[]);
+const storedCart=read('cart',{});
+let cart=Object.fromEntries(Object.entries(storedCart).filter(([id,n])=>item(id)&&Number.isInteger(n)&&n>0&&n<=99));
+const state={category:'',brand:'',budget:'',liked:false,slide:0};
+const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function normalize(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d')
+    .replace(/(\d)\s*[x×]\s*(?=\d)/g,'$1 x ').replace(/(\d)\s+(?=(?:gb|tb|mb|mhz|ghz|mt|rpm)\b)/g,'$1').replace(/(ddr|rtx|pcie|cl|am|lga)\s+(?=\d)/g,'$1').replace(/(\d)[.,](?=\d)/g,'$1decimal').replace(/[^a-z0-9]+/g,' ').trim();
+}
+const index=new Map(products.map(p=>{
+  const text=normalize([p.name,p.brand,p.sku,category(p.category).title,category(p.category).short,category(p.category).aliases,...p.tags,...Object.entries(p.specs).flat()].join(' '));
+  const words=text.split(' ');
+  return [p.id,[...words,...words.flatMap(word=>word.match(/^([a-z]+)(\d.*)$/)?.slice(1)||[])]];
+}));
+function matching() {
+  const terms=normalize($('search').value).split(' ').filter(Boolean);
+  let rows=products.filter(p=>(!state.liked||likes.has(p.id))&&(!state.category||p.category===state.category)&&(!state.brand||p.brand===state.brand)&&(!state.budget||p.price<=Number(state.budget))&&terms.every(term=>index.get(p.id).some(word=>word.startsWith(term))));
+  if($('sort').value==='low')rows.sort((a,b)=>a.price-b.price);
+  if($('sort').value==='high')rows.sort((a,b)=>b.price-a.price);
+  if($('sort').value==='name')rows.sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  return rows;
+}
+const productImage=(p,lazy=true)=>'<img '+(lazy?'loading="lazy" ':'')+'src="assets/'+p.image+'.webp" alt="'+p.brand+' '+p.name+'">';
+function hero() {
+  const i=state.slide, slide=collections[i],p=item(slide.id);
+  $('hero').className='hero h'+i;
+  $('hero').innerHTML=(i?'<div class="altArt">'+productImage(p,false)+'</div>':'')+'<div class="heroContent"><div class="heroLabel"><span></span>'+slide.label+'</div><h1>'+slide.title+'</h1><p>'+slide.text+'</p><button class="cta" data-action="detail" data-id="'+p.id+'">Khám phá ngay</button></div><div class="pager" role="group" aria-label="Chọn sản phẩm tiêu điểm">'+collections.map((s,n)=>'<button data-action="slide" data-slide="'+n+'" aria-pressed="'+(i===n)+'" aria-label="Xem '+s.title+'"><span></span></button>').join('')+'</div><div class="heroNav"><span><b>0'+(i+1)+'</b> / 03</span><button data-action="prev" aria-label="Tiêu điểm trước">'+icon('left')+'</button><button data-action="next" aria-label="Tiêu điểm sau">'+icon('right')+'</button></div>';
+}
+function drawCategories() {
+  $('categories').innerHTML=categories.map(c=>'<button class="categoryTile '+(state.category===c.id?'selected':'')+'" data-action="category" data-id="'+c.id+'" aria-pressed="'+(state.category===c.id)+'"><span class="catIcon">'+icon(c.id)+'</span><span>'+c.title+'</span></button>').join('');
+}
+function card(p) {
+  const liked=likes.has(p.id);
+  return '<article class="card"><div class="photo"><button class="imageLink" data-action="detail" data-id="'+p.id+'" aria-label="Xem '+p.brand+' '+p.name+'">'+productImage(p)+'</button><span class="type">'+category(p.category).short+'</span><button class="heart '+(liked?'on':'')+'" data-action="like" data-id="'+p.id+'" aria-pressed="'+liked+'" aria-label="Yêu thích '+p.name+'">'+icon('heart')+'</button></div><div class="cardText"><div class="maker">'+p.brand+'</div><h3><button data-action="detail" data-id="'+p.id+'">'+p.name+'</button></h3><div class="tags">'+p.tags.map(t=>'<span>'+t+'</span>').join('')+'</div><div class="priceLine"><strong>'+money(p.price)+'</strong><button class="add" data-action="add" data-id="'+p.id+'" aria-label="Thêm '+p.name+' vào giỏ">'+icon('plus')+'</button></div></div></article>';
+}
+function render() {
+  drawCategories();
+  const rows=matching(), q=$('search').value.trim();
+  $('catalogTitle').textContent=state.liked?'Linh kiện yêu thích':q?'Kết quả tìm kiếm':state.category?category(state.category).title:'Linh kiện nổi bật';
+  $('resultCount').textContent=rows.length+' sản phẩm';
+  $('resultsLive').textContent='Tìm thấy '+rows.length+' sản phẩm.';
+  $('filterCount').textContent=[state.brand,state.budget].filter(Boolean).length||'';
+  const chips=[['category',state.category&&category(state.category).title],['brand',state.brand],['budget',state.budget&&'Đến '+money(+state.budget)],['query',q],['liked',state.liked&&'Yêu thích']].filter(x=>x[1]);
+  $('applied').innerHTML=chips.map(([key,value])=>'<button class="chip" data-action="clearOne" data-key="'+key+'" aria-label="Bỏ '+escapeHtml(value)+'">'+escapeHtml(value)+icon('x')+'</button>').join('');
+  $('products').innerHTML=rows.length?rows.map(card).join(''):'<div class="empty">'+icon(state.liked?'heart':'search')+'<h3>'+ (state.liked&&!likes.size?'Chưa có linh kiện yêu thích':'Chưa tìm thấy linh kiện phù hợp')+'</h3><p>'+(state.liked&&!likes.size?'Chạm vào biểu tượng trái tim trên sản phẩm để lưu lại.':'Thử đổi thông số tìm kiếm hoặc bỏ bớt bộ lọc.')+'</p><button class="primary" data-action="reset">Xem tất cả linh kiện</button></div>';
+  document.querySelector('[data-action="favorites"]').setAttribute('aria-pressed',String(state.liked));
+}
+function setPanel(title,html) {
+  $('panelTitle').textContent=title;$('panelBody').innerHTML=html;
+  if(!$('panel').open)$('panel').showModal();
+}
+function detail(p) {
+  setPanel('Chi tiết linh kiện','<div class="detailImage">'+productImage(p,false)+'</div><div class="maker">'+p.brand+' · '+category(p.category).short+'</div><h3 class="detailName">'+p.name+'</h3><strong class="detailPrice">'+money(p.price)+'</strong><dl>'+Object.entries({...p.specs,'Mã sản phẩm':p.sku}).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl><button class="primary full" data-action="add" data-id="'+p.id+'">'+icon('bag')+'Thêm vào giỏ hàng</button>');
+}
+function settings() {
+  const mode=document.documentElement.dataset.theme, options=[['light','sun','Sáng'],['dark','moon','Tối']];
+  setPanel('Cài đặt','<h3 class="subhead">Giao diện</h3><p class="muted">Lựa chọn của bạn được lưu trên trình duyệt này.</p><div class="themes">'+options.map(([id,sym,title])=>'<button data-action="theme" data-id="'+id+'" aria-pressed="'+(id===mode)+'" class="themeOption '+(id===mode?'chosen':'')+'"><div class="preview '+id+'"><i></i><i></i><i></i></div><span>'+icon(sym)+title+(id===mode?icon('check'):'')+'</span></button>').join('')+'</div>');
+}
+function filters() {
+  function options(list,selected) {return list.map(([id,label])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+label+'</option>').join('')}
+  setPanel('Bộ lọc sản phẩm','<form id="filterForm"><label>Danh mục<select name="category">'+options([['','Tất cả danh mục'],...categories.map(c=>[c.id,c.title])],state.category)+'</select></label><label>Thương hiệu<select name="brand">'+options([['','Tất cả thương hiệu'],...[...new Set(products.map(p=>p.brand))].sort().map(b=>[b,b])],state.brand)+'</select></label><label>Mức giá<select name="budget">'+options([['','Tất cả mức giá'],...['2000000','3000000','5000000','10000000'].map(s=>[s,'Đến '+money(+s)])],state.budget)+'</select></label><div class="formActions"><button type="button" class="control" data-action="resetFilters">Xóa bộ lọc</button><button class="primary" type="submit">Áp dụng</button></div></form>');
+  $('filterForm').onsubmit=e=>{e.preventDefault();Object.assign(state,Object.fromEntries(new FormData(e.target)));$('panel').close();render();toCatalog()};
+}
+function refreshCart(){save('cart',cart);$('count').textContent=Object.values(cart).reduce((a,b)=>a+b,0)}
+function showCart() {
+  const rows=Object.entries(cart),sum=rows.reduce((n,[id,qty])=>n+item(id).price*qty,0);
+  setPanel('Giỏ hàng', rows.length?rows.map(([id,n])=>{const p=item(id);return '<div class="cartRow">'+productImage(p)+'<div><strong>'+p.name+'</strong><small>'+money(p.price)+'</small><div class="qty"><button data-action="decrease" data-id="'+id+'" aria-label="Giảm số lượng">'+icon('minus')+'</button><span>'+n+'</span><button data-action="increase" data-id="'+id+'" aria-label="Tăng số lượng" '+(n>=99?'disabled':'')+'>'+icon('plus')+'</button></div></div><button class="ico" data-action="remove" data-id="'+id+'" aria-label="Xóa '+p.name+'">'+icon('trash')+'</button></div>'}).join('')+'<div class="total">Tạm tính<strong>'+money(sum)+'</strong></div><p class="muted">Đây là đơn hàng mô phỏng cho dự án portfolio.</p><button class="primary full" data-action="order">Đặt đơn mô phỏng</button>':'<div class="empty">'+icon('bag')+'<h3>Giỏ hàng đang trống</h3><p>Chọn một linh kiện để bắt đầu cấu hình của bạn.</p><button class="primary" data-action="browse">Khám phá linh kiện</button></div>');
+}
+let timer;
+function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>el.classList.remove('show'),2300)}
+function toCatalog(){$('catalog').scrollIntoView({block:'start'});}
+function reset(){Object.assign(state,{category:'',brand:'',budget:'',liked:false});$('search').value='';$('sort').value='featured';render()}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-action]');if(!b)return;
+  const action=b.dataset.action,id=b.dataset.id,p=item(id);
+  switch(action){
+    case 'close':$('panel').close();break;
+    case 'browse':$('panel').close();reset();toCatalog();break;
+    case 'slide':case 'next':case 'prev':state.slide=action==='slide'?Number(b.dataset.slide):(state.slide+(action==='next'?1:collections.length-1))%collections.length;hero();document.querySelector(action==='slide'?'[data-slide="'+state.slide+'"]':'[data-action="'+action+'"]').focus({preventScroll:true});break;
+    case 'category':state.category=state.category===id?'':id;state.liked=false;render();toCatalog();break;
+    case 'favorites':state.liked=!state.liked;if(state.liked){state.category='';state.brand='';state.budget='';$('search').value=''}render();toCatalog();break;
+    case 'like':likes.has(id)?likes.delete(id):likes.add(id);save('likes',[...likes]);render();document.querySelector('[data-action="like"][data-id="'+id+'"]')?.focus({preventScroll:true});toast(likes.has(id)?'Đã lưu vào yêu thích':'Đã bỏ khỏi yêu thích');break;
+    case 'filters':filters();break;
+    case 'resetFilters':for(const sel of $('filterForm').querySelectorAll('select'))sel.value='';break;
+    case 'settings':settings();break;
+    case 'theme':document.documentElement.dataset.theme=id;try{localStorage.setItem('voltbyte-theme',id)}catch{}settings();document.querySelector('.themeOption.chosen').focus();break;
+    case 'detail':detail(p);break;
+    case 'add':if((cart[id]||0)>=99){toast('Tối đa 99 sản phẩm mỗi loại');break}cart[id]=(cart[id]||0)+1;refreshCart();if($('panel').open){showCart()}else{toast('Đã thêm vào giỏ hàng')}break;
+    case 'cart':showCart();break;
+    case 'decrease':case 'increase':case 'remove':
+      cart[id]=action==='remove'?0:Math.min(99,cart[id]+(action==='increase'?1:-1));if(cart[id]<=0)delete cart[id];refreshCart();showCart();break;
+    case 'order':cart={};refreshCart();setPanel('Đặt hàng thành công','<div class="empty"><span class="success">'+icon('check')+'</span><h3>Đã tạo đơn hàng mô phỏng</h3><p>Bạn đã hoàn tất trải nghiệm mua linh kiện tại Voltbyte.</p><button class="primary" data-action="browse">Tiếp tục mua sắm</button></div>');break;
+    case 'clearOne':if(b.dataset.key==='query')$('search').value='';else state[b.dataset.key]=b.dataset.key==='liked'?false:'';render();break;
+    case 'reset':reset();break;
+  }
+});
+$('searchForm').onsubmit=e=>{e.preventDefault();render();toCatalog();$('search').blur()};
+$('search').oninput=render;$('sort').onchange=render;
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('panel').open&&!e.target.closest('input,select,textarea')){e.preventDefault();$('search').focus()}});
+$('panel').addEventListener('click',e=>{if(e.target===$('panel')){const r=$('panel').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close()}});
+document.querySelectorAll('.brand,.footerBrand').forEach(a=>a.onclick=e=>{e.preventDefault();reset();window.scrollTo(0,0)});
+hero();render();refreshCart();
