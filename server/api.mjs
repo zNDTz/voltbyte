@@ -1,0 +1,130 @@
+import { products as starterProducts } from '../db/seed.mjs';
+
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const cookieName = 'voltbyte_guest';
+class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+function json(value, status = 200, headers = {}) {
+  return Response.json(value, {status, headers: {'Cache-Control': 'private, no-store', ...headers}});
+}
+async function body(request) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+    throw new ApiError(415, 'Vui lòng gửi dữ liệu JSON.');
+  }
+  const raw = await request.text();
+  if (raw.length > 16384) throw new ApiError(413, 'Dữ liệu gửi lên quá lớn.');
+  try {
+    const value = JSON.parse(raw);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch {}
+  throw new ApiError(400, 'Nội dung yêu cầu không hợp lệ.');
+}
+const stmt = (db, sql, ...args) => args.length ? db.prepare(sql).bind(...args) : db.prepare(sql);
+async function ownerOf(token) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+}
+async function catalog(db) {
+  const query = db.prepare('SELECT * FROM products ORDER BY position, id');
+  let {results} = await query.all();
+  if (!results.length) {
+    const sql = 'INSERT OR IGNORE INTO products (id,position,category,brand,name,sku,image,price,tags,specs) VALUES (?,?,?,?,?,?,?,?,?,?)';
+    await db.batch(starterProducts.map((p,i) => stmt(db,sql,p.id,i,p.category,p.brand,p.name,p.sku,p.image,p.price,JSON.stringify(p.tags),JSON.stringify(p.specs))));
+    ({results} = await query.all());
+  }
+  return results.map(({position, tags, specs, ...product}) => ({...product,tags:JSON.parse(tags),specs:JSON.parse(specs)}));
+}
+const cartState = row => ({items:JSON.parse(row.items), revision:row.revision});
+const findCart = (db,owner) => stmt(db,'SELECT items,revision FROM carts WHERE owner=?',owner).first();
+async function openSession(request, db, current) {
+  const input = await body(request);
+  if (current) return json(cartState(current));
+  const token = crypto.randomUUID();
+  const owner = await ownerOf(token);
+  const legacy = input.legacyCart;
+  const validIds = new Set((await catalog(db)).map(p=>p.id));
+  const items = Object.fromEntries(Object.entries(legacy && typeof legacy === 'object' ? legacy : {}).filter(
+    ([id,qty]) => validIds.has(id) && Number.isInteger(qty) && qty>0 && qty<=99
+  ));
+  await stmt(db,'INSERT INTO carts (owner,items) VALUES (?,?)',owner,JSON.stringify(items)).run();
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+  return json({items,revision:0},201,{'Set-Cookie':cookieName+'='+token+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax'+secure});
+}
+const conflict = () => new ApiError(409,'Giỏ hàng đã thay đổi. Vui lòng kiểm tra lại.');
+async function updateCart(request, db, owner, current) {
+  const {productId, quantity, revision} = await body(request);
+  if (typeof productId !== 'string' || !Number.isInteger(quantity) || quantity<0 || quantity>99) throw new ApiError(400,'Số lượng phải từ 0 đến 99.');
+  if (revision !== current.revision) throw conflict();
+  const product = await stmt(db,'SELECT id FROM products WHERE id=?',productId).first();
+  if (!product) throw new ApiError(404,'Linh kiện không tồn tại.');
+  const {items} = cartState(current);
+  if (quantity) items[productId] = quantity;
+  else delete items[productId];
+  const result = await stmt(db,'UPDATE carts SET items=?, revision=revision+1 WHERE owner=? AND revision=?',JSON.stringify(items),owner,revision).run();
+  if (!result.meta.changes) throw conflict();
+  return json({items,revision:revision+1});
+}
+async function receipts(db, owner, id) {
+  const sql = `SELECT o.id,o.created_at,l.name,l.price,l.quantity FROM orders o
+    JOIN order_lines l ON l.order_id=o.id WHERE o.owner=? ${id ? 'AND o.id=?' : ''}
+    ORDER BY o.created_at DESC,o.id,l.product_id`;
+  const {results} = await stmt(db,sql,owner,...(id ? [id] : [])).all();
+  const byId = new Map();
+  for (const line of results) {
+    const order = byId.get(line.id) ?? {id:line.id,createdAt:line.created_at,total:0,lines:[]};
+    order.lines.push({name:line.name,quantity:line.quantity,price:line.price});
+    order.total += line.quantity * line.price;
+    byId.set(line.id,order);
+  }
+  return [...byId.values()];
+}
+async function checkout(request,db,owner,current) {
+  const {requestId, revision} = await body(request);
+  if (typeof requestId !== 'string' || !uuid.test(requestId)) throw new ApiError(400,'Mã yêu cầu không hợp lệ.');
+  const previous = (await receipts(db,owner,requestId))[0];
+  if (previous) return json(previous);
+  if (revision !== current.revision) throw conflict();
+  if (!Object.keys(cartState(current).items).length) throw new ApiError(400,'Giỏ hàng đang trống.');
+  // Each statement uses the same cart version. The batch commits the receipt,
+  // its price snapshots and clearing the cart as one transaction.
+  const guard = "FROM carts WHERE owner=? AND revision=? AND items <> '{}'";
+  let changes;
+  try {
+    [changes] = await db.batch([
+      stmt(db,'INSERT INTO orders (id,owner,created_at) SELECT ?,owner,? '+guard,requestId,new Date().toISOString(),owner,revision),
+      stmt(db,`INSERT INTO order_lines (order_id,product_id,name,price,quantity)
+        SELECT ?,p.id,p.name,p.price,j.value FROM carts c,json_each(c.items) j
+        JOIN products p ON p.id=j.key WHERE c.owner=? AND c.revision=?`,requestId,owner,revision),
+      stmt(db,"UPDATE carts SET items='{}',revision=revision+1 WHERE owner=? AND revision=?",owner,revision)
+    ]);
+  } catch (error) {
+    const replay = (await receipts(db,owner,requestId))[0];
+    if (replay) return json(replay);
+    throw error;
+  }
+  const order = (await receipts(db,owner,requestId))[0];
+  if (!order) throw conflict();
+  return json(order,changes.meta.changes ? 201 : 200);
+}
+export async function api(request, db) {
+  try {
+    const url = new URL(request.url);
+    if (request.method !== 'GET' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) throw new ApiError(403,'Nguồn yêu cầu không hợp lệ.');
+    const route = request.method+' '+url.pathname;
+    if (route === 'GET /api/products') return json(await catalog(db));
+    const token = (request.headers.get('cookie')||'').split(/;\s*/).find(c=>c.startsWith(cookieName+'='))?.slice(cookieName.length+1);
+    const owner = token && uuid.test(token) ? await ownerOf(token) : null;
+    const current = owner ? await findCart(db,owner) : null;
+    if (route === 'POST /api/session') return await openSession(request,db,current);
+    if (!current) throw new ApiError(401,'Phiên mua sắm đã hết hạn. Vui lòng tải lại trang.');
+    if (route === 'GET /api/cart') return json(cartState(current));
+    if (route === 'PUT /api/cart') return await updateCart(request,db,owner,current);
+    if (route === 'GET /api/orders') return json(await receipts(db,owner));
+    if (route === 'POST /api/orders') return await checkout(request,db,owner,current);
+    throw new ApiError(404,'Đường dẫn không tồn tại.');
+  } catch (error) {
+    if (!(error instanceof ApiError)) console.error('Voltbyte API:',error.message);
+    return json({error:error instanceof ApiError ? error.message : 'Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.'},error.status||500);
+  }
+}

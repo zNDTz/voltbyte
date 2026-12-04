@@ -20,14 +20,43 @@ const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
 const money = n => new Intl.NumberFormat('vi-VN').format(n)+' ₫';
+async function requestApi(path, method='GET', data) {
+  const options = {method, credentials:'same-origin', cache:'no-store'};
+  if (data !== undefined) {
+    options.headers = {'Content-Type':'application/json'};
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch('/api/'+path,options);
+  const value = await response.json();
+  if (!response.ok) {
+    const error = new Error(value.error || 'Máy chủ chưa xử lý được yêu cầu.');
+    error.status = response.status;
+    throw error;
+  }
+  return value;
+}
+async function storefront() {
+const products = await requestApi('products');
 const item = id => products.find(p=>p.id===id);
 const category = id => categories.find(c=>c.id===id);
 function read(key, fallback) { try {return JSON.parse(localStorage.getItem('voltbyte-'+key)) ?? fallback} catch {return fallback} }
 function save(key,value) {try {localStorage.setItem('voltbyte-'+key, JSON.stringify(value))}catch{}}
 const savedLikes=read('likes',[]);
 let likes=new Set(Array.isArray(savedLikes)?savedLikes.filter(item):[]);
-const storedCart=read('cart',{});
-let cart=Object.fromEntries(Object.entries(storedCart).filter(([id,n])=>item(id)&&Number.isInteger(n)&&n>0&&n<=99));
+async function openSession() {
+  return requestApi('session','POST',{legacyCart:read('cart',{})});
+}
+const initialCart = navigator.locks
+  ? await navigator.locks.request('voltbyte-guest-session',openSession)
+  : await openSession();
+try {localStorage.removeItem('voltbyte-cart')}catch{}
+let cart = initialCart.items;
+let revision = initialCart.revision;
+function syncCart(snapshot) {
+  cart=snapshot.items;
+  revision=snapshot.revision;
+  refreshCart();
+}
 const state={category:'',brand:'',budget:'',liked:false,slide:0};
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function normalize(s) {
@@ -88,10 +117,55 @@ function filters() {
   setPanel('Bộ lọc sản phẩm','<form id="filterForm"><label>Danh mục<select name="category">'+options([['','Tất cả danh mục'],...categories.map(c=>[c.id,c.title])],state.category)+'</select></label><label>Thương hiệu<select name="brand">'+options([['','Tất cả thương hiệu'],...[...new Set(products.map(p=>p.brand))].sort().map(b=>[b,b])],state.brand)+'</select></label><label>Mức giá<select name="budget">'+options([['','Tất cả mức giá'],...['2000000','3000000','5000000','10000000'].map(s=>[s,'Đến '+money(+s)])],state.budget)+'</select></label><div class="formActions"><button type="button" class="control" data-action="resetFilters">Xóa bộ lọc</button><button class="primary" type="submit">Áp dụng</button></div></form>');
   $('filterForm').onsubmit=e=>{e.preventDefault();Object.assign(state,Object.fromEntries(new FormData(e.target)));$('panel').close();render();toCatalog()};
 }
-function refreshCart(){save('cart',cart);$('count').textContent=Object.values(cart).reduce((a,b)=>a+b,0)}
+function refreshCart(){$('count').textContent=Object.values(cart).reduce((a,b)=>a+b,0)}
 function showCart() {
   const rows=Object.entries(cart),sum=rows.reduce((n,[id,qty])=>n+item(id).price*qty,0);
   setPanel('Giỏ hàng', rows.length?rows.map(([id,n])=>{const p=item(id);return '<div class="cartRow">'+productImage(p)+'<div><strong>'+p.name+'</strong><small>'+money(p.price)+'</small><div class="qty"><button data-action="decrease" data-id="'+id+'" aria-label="Giảm số lượng">'+icon('minus')+'</button><span>'+n+'</span><button data-action="increase" data-id="'+id+'" aria-label="Tăng số lượng" '+(n>=99?'disabled':'')+'>'+icon('plus')+'</button></div></div><button class="ico" data-action="remove" data-id="'+id+'" aria-label="Xóa '+p.name+'">'+icon('trash')+'</button></div>'}).join('')+'<div class="total">Tạm tính<strong>'+money(sum)+'</strong></div><p class="muted">Đây là đơn hàng mô phỏng cho dự án portfolio.</p><button class="primary full" data-action="order">Đặt đơn mô phỏng</button>':'<div class="empty">'+icon('bag')+'<h3>Giỏ hàng đang trống</h3><p>Chọn một linh kiện để bắt đầu cấu hình của bạn.</p><button class="primary" data-action="browse">Khám phá linh kiện</button></div>');
+  $('panelBody').insertAdjacentHTML('beforeend','<button class="historyLink" data-action="orders">Xem lịch sử đơn hàng</button>');
+}
+function orderMarkup(order) {
+  const stamp=new Date(order.createdAt).toLocaleString('vi-VN');
+  return '<article class="receipt"><h3>Đơn #'+escapeHtml(order.id.slice(0,8).toUpperCase())+'</h3><small>'+stamp+'</small>'+
+    order.lines.map(line=>'<div class="receiptLine"><span>'+escapeHtml(line.name)+' × '+line.quantity+'</span><strong>'+money(line.price*line.quantity)+'</strong></div>').join('')+
+    '<div class="total">Tổng đơn<strong>'+money(order.total)+'</strong></div></article>';
+}
+async function orderHistory() {
+  const orders=await requestApi('orders');
+  setPanel('Lịch sử đơn hàng',orders.length?orders.map(orderMarkup).join(''):'<div class="empty"><h3>Chưa có đơn hàng</h3><p>Đơn mô phỏng của phiên mua sắm này sẽ xuất hiện tại đây.</p></div>');
+}
+async function placeOrder() {
+  const saved=read('pending-order',null);
+  const requestId=saved?.revision===revision?saved.requestId:crypto.randomUUID();
+  save('pending-order',{requestId,revision});
+  const order=await requestApi('orders','POST',{requestId,revision});
+  syncCart(await requestApi('cart'));
+  save('pending-order',null);
+  setPanel('Đặt hàng thành công',orderMarkup(order)+'<button class="primary full" data-action="browse">Tiếp tục mua sắm</button>');
+}
+let saving=false;
+async function shoppingAction(action,id) {
+  if(saving)return;
+  saving=true;
+  try {
+    if(action==='cart'){syncCart(await requestApi('cart'));showCart();return}
+    if(action==='orders'){await orderHistory();return}
+    if(action==='order'){await placeOrder();return}
+    const current=cart[id]||0;
+    const quantity=action==='remove'?0:current+(action==='decrease'?-1:1);
+    if(quantity>99){toast('Tối đa 99 sản phẩm mỗi loại');return}
+    syncCart(await requestApi('cart','PUT',{productId:id,quantity,revision}));
+    if($('panel').open)showCart();else toast('Đã thêm vào giỏ hàng');
+  } catch(error) {
+    if(error.status===409) {
+      try {syncCart(await requestApi('cart'));showCart()} catch {}
+    }
+    const msg=error.status?error.message:'Mất kết nối máy chủ. Vui lòng thử lại.';
+    if($('panel').open) {
+      let feedback=$('panelBody').querySelector('[role="alert"]');
+      if(!feedback){feedback=document.createElement('p');feedback.setAttribute('role','alert');$('panelBody').append(feedback)}
+      feedback.textContent=msg;
+    } else toast(msg);
+  } finally {saving=false}
 }
 let timer;
 function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>el.classList.remove('show'),2300)}
@@ -112,11 +186,8 @@ document.addEventListener('click',e=>{
     case 'settings':settings();break;
     case 'theme':document.documentElement.dataset.theme=id;try{localStorage.setItem('voltbyte-theme',id)}catch{}settings();document.querySelector('.themeOption.chosen').focus();break;
     case 'detail':detail(p);break;
-    case 'add':if((cart[id]||0)>=99){toast('Tối đa 99 sản phẩm mỗi loại');break}cart[id]=(cart[id]||0)+1;refreshCart();if($('panel').open){showCart()}else{toast('Đã thêm vào giỏ hàng')}break;
-    case 'cart':showCart();break;
-    case 'decrease':case 'increase':case 'remove':
-      cart[id]=action==='remove'?0:Math.min(99,cart[id]+(action==='increase'?1:-1));if(cart[id]<=0)delete cart[id];refreshCart();showCart();break;
-    case 'order':cart={};refreshCart();setPanel('Đặt hàng thành công','<div class="empty"><span class="success">'+icon('check')+'</span><h3>Đã tạo đơn hàng mô phỏng</h3><p>Bạn đã hoàn tất trải nghiệm mua linh kiện tại Voltbyte.</p><button class="primary" data-action="browse">Tiếp tục mua sắm</button></div>');break;
+    case 'add':case 'cart':case 'increase':case 'decrease':case 'remove':case 'order':case 'orders':
+      void shoppingAction(action,id);break;
     case 'clearOne':if(b.dataset.key==='query')$('search').value='';else state[b.dataset.key]=b.dataset.key==='liked'?false:'';render();break;
     case 'reset':reset();break;
   }
@@ -127,3 +198,8 @@ document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('panel').open&&!e.tar
 $('panel').addEventListener('click',e=>{if(e.target===$('panel')){const r=$('panel').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close()}});
 document.querySelectorAll('.brand,.footerBrand').forEach(a=>a.onclick=e=>{e.preventDefault();reset();window.scrollTo(0,0)});
 hero();render();refreshCart();
+}
+storefront().catch(()=>{
+  $('products').innerHTML='<div class="empty"><h3>Chưa kết nối được cửa hàng</h3><p>Kiểm tra kết nối đến máy chủ rồi tải lại trang.</p><button class="primary" id="reloadStore">Thử lại</button></div>';
+  $('reloadStore').onclick=()=>location.reload();
+});
