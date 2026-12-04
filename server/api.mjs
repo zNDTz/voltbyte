@@ -1,30 +1,8 @@
 import { products as starterProducts } from '../db/seed.mjs';
 
-const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const cookieName = 'voltbyte_guest';
-class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-function json(value, status = 200, headers = {}) {
-  return Response.json(value, {status, headers: {'Cache-Control': 'private, no-store', ...headers}});
-}
-async function body(request) {
-  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-    throw new ApiError(415, 'Vui lòng gửi dữ liệu JSON.');
-  }
-  const raw = await request.text();
-  if (raw.length > 16384) throw new ApiError(413, 'Dữ liệu gửi lên quá lớn.');
-  try {
-    const value = JSON.parse(raw);
-    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-  } catch {}
-  throw new ApiError(400, 'Nội dung yêu cầu không hợp lệ.');
-}
-const stmt = (db, sql, ...args) => args.length ? db.prepare(sql).bind(...args) : db.prepare(sql);
-async function ownerOf(token) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
-}
+import {uuid,cookieName,ApiError,json,body,stmt,ownerOf,sessionCookie} from './http.mjs';
+import {accountRoutes, resolveAccount} from './accounts.mjs';
+
 async function catalog(db) {
   const query = db.prepare('SELECT * FROM products ORDER BY position, id');
   let {results} = await query.all();
@@ -48,8 +26,7 @@ async function openSession(request, db, current) {
     ([id,qty]) => validIds.has(id) && Number.isInteger(qty) && qty>0 && qty<=99
   ));
   await stmt(db,'INSERT INTO carts (owner,items) VALUES (?,?)',owner,JSON.stringify(items)).run();
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return json({items,revision:0},201,{'Set-Cookie':cookieName+'='+token+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax'+secure});
+  return json({items,revision:0},201,{'Set-Cookie':sessionCookie(request,token,31536000)});
 }
 const conflict = () => new ApiError(409,'Giỏ hàng đã thay đổi. Vui lòng kiểm tra lại.');
 async function updateCart(request, db, owner, current) {
@@ -107,17 +84,22 @@ async function checkout(request,db,owner,current) {
   if (!order) throw conflict();
   return json(order,changes.meta.changes ? 201 : 200);
 }
-export async function api(request, db) {
+export async function api(request, db, options={}) {
   try {
     const url = new URL(request.url);
     if (request.method !== 'GET' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) throw new ApiError(403,'Nguồn yêu cầu không hợp lệ.');
     const route = request.method+' '+url.pathname;
     if (route === 'GET /api/products') return json(await catalog(db));
     const token = (request.headers.get('cookie')||'').split(/;\s*/).find(c=>c.startsWith(cookieName+'='))?.slice(cookieName.length+1);
-    const owner = token && uuid.test(token) ? await ownerOf(token) : null;
+    const tokenHash = token && uuid.test(token) ? await ownerOf(token) : null;
+    const account = tokenHash ? await resolveAccount(db,tokenHash) : null;
+    const owner = account ? 'account:'+account.id : tokenHash;
     const current = owner ? await findCart(db,owner) : null;
     if (route === 'POST /api/session') return await openSession(request,db,current);
     if (!current) throw new ApiError(401,'Phiên mua sắm đã hết hạn. Vui lòng tải lại trang.');
+    if (url.pathname === '/api/account' || url.pathname.startsWith('/api/auth/')) {
+      return await accountRoutes({request,route,db,options,account,tokenHash});
+    }
     if (route === 'GET /api/cart') return json(cartState(current));
     if (route === 'PUT /api/cart') return await updateCart(request,db,owner,current);
     if (route === 'GET /api/orders') return json(await receipts(db,owner));

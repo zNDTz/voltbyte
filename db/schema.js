@@ -29,3 +29,21 @@ export const lines = sqliteTable('order_lines', {
   price: integer('price').notNull(),
   quantity: integer('quantity').notNull()
 }, t => [primaryKey({columns: [t.orderId, t.productId]})]);
+
+export const accounts = sqliteTable('accounts', {
+  id: text('id').primaryKey(),
+  identity: text('identity').notNull().unique(),
+  displayName: text('display_name').notNull(),
+  email: text('email'),
+  passwordHash: text('password_hash')
+});
+export const sessions = sqliteTable('account_sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  accountId: text('account_id').notNull().references(() => accounts.id),
+  expires: integer('expires').notNull()
+});
+export const attempts = sqliteTable('login_limits', {
+  key: text('key').primaryKey(),
+  window: integer('window').notNull(),
+  attempts: integer('attempts').notNull()
+});

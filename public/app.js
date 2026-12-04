@@ -1,4 +1,5 @@
 const paths = {
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   search:'<circle cx="10.5" cy="10.5" r="6.7"/><path d="m16 16 4.7 4.7"/>',
   heart:'<path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
   settings:'<path d="m9.4 3 .5-1h4.2l.6 2 2 .9 1.9-.5 2.1 3.6-1.4 1.6.2 2.4 1.4 1.6-2.1 3.6-2-.4-2.1 1.1-.6 2h-4.2l-.6-2-2.1-1.1-2 .4-2.1-3.6L4.6 12l.1-2.4-1.4-1.6 2.1-3.6 2 .5 2-.9z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/>',
@@ -183,6 +184,7 @@ document.addEventListener('click',e=>{
     case 'like':likes.has(id)?likes.delete(id):likes.add(id);save('likes',[...likes]);render();document.querySelector('[data-action="like"][data-id="'+id+'"]')?.focus({preventScroll:true});toast(likes.has(id)?'Đã lưu vào yêu thích':'Đã bỏ khỏi yêu thích');break;
     case 'filters':filters();break;
     case 'resetFilters':for(const sel of $('filterForm').querySelectorAll('select'))sel.value='';break;
+    case 'account':void accountUI.open();break;
     case 'settings':settings();break;
     case 'theme':document.documentElement.dataset.theme=id;try{localStorage.setItem('voltbyte-theme',id)}catch{}settings();document.querySelector('.themeOption.chosen').focus();break;
     case 'detail':detail(p);break;
@@ -197,6 +199,8 @@ $('search').oninput=render;$('sort').onchange=render;
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('panel').open&&!e.target.closest('input,select,textarea')){e.preventDefault();$('search').focus()}});
 $('panel').addEventListener('click',e=>{if(e.target===$('panel')){const r=$('panel').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close()}});
 document.querySelectorAll('.brand,.footerBrand').forEach(a=>a.onclick=e=>{e.preventDefault();reset();window.scrollTo(0,0)});
+const accountUI = createAccountUI({requestApi,setPanel,escapeHtml,toast,orderHistory});
+void accountUI.refreshBadge();
 hero();render();refreshCart();
 }
 storefront().catch(()=>{

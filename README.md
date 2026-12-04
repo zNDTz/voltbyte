@@ -1,10 +1,23 @@
 # Voltbyte
 
-Cửa hàng linh kiện PC bằng JavaScript, Node.js và SQL. Bản demo hỗ trợ tìm kiếm theo thông số, giỏ hàng khách và lịch sử đơn mô phỏng.
+Cửa hàng linh kiện PC bằng JavaScript, Node.js và SQL. Bản demo hỗ trợ tìm kiếm theo thông số, tài khoản Voltbyte, đăng nhập Google, giỏ hàng và lịch sử đơn mô phỏng.
 
 ## Chạy trên máy
 
-Dùng Node.js 22.14 trở lên. Từ thư mục dự án, chạy `npm start` rồi mở http://127.0.0.1:3000. Máy chủ tự tạo `data/voltbyte.sqlite`, áp dụng các migration SQL và nạp 8 sản phẩm khi danh mục trống. Có thể đặt biến môi trường `PORT` và `VOLTBYTE_DB` để đổi cổng hoặc tệp dữ liệu.
+Dùng Node.js 22.14 trở lên. Từ thư mục `voltbyte` trong PowerShell, chạy `npm.cmd ci` để cài thư viện, sau đó chạy `npm.cmd start` và mở http://localhost:3000. Máy chủ tự tạo `data/voltbyte.sqlite`, áp dụng các migration SQL và nạp 8 sản phẩm khi danh mục trống. Có thể đặt biến môi trường `PORT` và `VOLTBYTE_DB` để đổi cổng hoặc tệp dữ liệu.
+
+## Tài khoản và đăng nhập Google
+
+Mở biểu tượng người dùng trên thanh trên cùng để tạo tài khoản Voltbyte, đăng nhập, sửa tên hiển thị, xem lại đơn hàng hoặc đăng xuất. Khi đăng nhập, giỏ khách được cộng vào giỏ tài khoản (tối đa 99 cho mỗi linh kiện) và các đơn của phiên khách được chuyển vào lịch sử của tài khoản đó.
+
+### Kết nối Google
+
+1. Mở [Google Auth Platform](https://console.cloud.google.com/auth/clients), chọn hoặc tạo dự án Voltbyte. Trong **Branding**, khai báo tên ứng dụng và email hỗ trợ. Trong **Audience**, chọn đối tượng phù hợp. Nếu dùng **External** ở trạng thái **Testing**, thêm email dùng thử trong **Test users**.
+2. Vào **Clients → Create client → Web application**. Thêm `http://localhost`, `http://localhost:3000` và `https://voltbyte-pc-studio.sacredredwood4.chatgpt.site` vào **Authorized JavaScript origins**. Bản này dùng nút Google Identity Services với popup và callback JavaScript.
+3. Chép **Client ID** dạng `….apps.googleusercontent.com`. Trong PowerShell tại thư mục `voltbyte`, dùng `Copy-Item .env.example .env` cho lần đầu. Mở tệp `.env`, điền giá trị vào dòng `GOOGLE_CLIENT_ID=`, lưu rồi khởi động lại máy chủ. Luồng này chỉ dùng Client ID công khai.
+4. Với bản Sites, đặt biến môi trường `GOOGLE_CLIENT_ID` cho cùng Site và triển khai lại. Mở cửa hàng đúng địa chỉ đã đăng ký, nhấn biểu tượng tài khoản rồi chọn nút Google. Cổng truy cập riêng tư của Sites vẫn áp dụng cho bản trực tuyến.
+
+Voltbyte xác minh chữ ký và các trường của Google ID token trên backend, dùng mã người dùng Google để nhận diện tài khoản. Tên hiển thị có thể chỉnh trong Voltbyte. Phiên đăng nhập được quản lý bằng cookie HttpOnly trong 30 ngày. [Tài liệu Google Identity](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
 ## Thiết kế
 
@@ -22,7 +35,10 @@ Dùng Node.js 22.14 trở lên. Từ thư mục dự án, chạy `npm start` r�
 | GET | `/api/cart` | Đọc giỏ và số phiên bản |
 | PUT | `/api/cart` | Gửi `productId`, `quantity` và `revision` để đổi số lượng |
 | POST | `/api/orders` | Tạo đơn với `requestId` (UUID v4) và `revision`; gửi lại cùng mã sẽ nhận lại đơn đã tạo |
-| GET | `/api/orders` | Lịch sử đơn của phiên khách |
+| GET | `/api/orders` | Lịch sử đơn của khách hoặc tài khoản đang đăng nhập |
+| GET, PATCH | `/api/account` | Đọc hồ sơ hoặc sửa tên hiển thị |
+| POST | `/api/auth/register`, `/api/auth/login` | Đăng ký và đăng nhập bằng tên người dùng |
+| POST | `/api/auth/google`, `/api/auth/logout` | Đăng nhập Google hoặc kết thúc phiên |
 
 Các yêu cầu có nội dung dùng JSON. Khi giỏ đã thay đổi ở tab khác, API trả 409 và giao diện tải lại giỏ.
 
