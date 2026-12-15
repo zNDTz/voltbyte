@@ -104,11 +104,18 @@ async function checkout(request,db,owner,current) {
 export async function api(request, db, options={}) {
   try {
     const url = new URL(request.url);
-    if (request.method !== 'GET' && request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) throw new ApiError(403,'Nguồn yêu cầu không hợp lệ.');
     const route = request.method+' '+url.pathname;
+    const changesState = request.method !== 'GET' && request.method !== 'HEAD';
+    if (changesState && route !== 'POST /api/session' && request.headers.get('Origin') !== url.origin) {
+      throw new ApiError(403,'Nguồn yêu cầu không hợp lệ.');
+    }
     if (route === 'GET /api/products') return json(await catalog(db));
     const token = (request.headers.get('cookie')||'').split(/;\s*/).find(c=>c.startsWith(cookieName+'='))?.slice(cookieName.length+1);
     const tokenHash = token && uuid.test(token) ? await ownerOf(token) : null;
+    if (request.method !== 'GET' && route !== 'POST /api/session' &&
+        (!tokenHash || request.headers.get('x-csrf-token') !== tokenHash)) {
+      throw new ApiError(403,'Phiên bảo mật không hợp lệ. Hãy tải lại trang và thử lại.');
+    }
     const account = tokenHash ? await resolveAccount(db,tokenHash) : null;
     const owner = account ? 'account:'+account.id : tokenHash;
     const current = owner ? await findCart(db,owner) : null;

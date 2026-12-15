@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openDatabase} from '../server/sqlite.mjs';
 import {api} from '../server/api.mjs';
+import {ownerOf} from '../server/http.mjs';
 
 test('catalog, guest isolation, atomic checkout, replay and disk persistence',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'voltbyte-test-'));
@@ -12,7 +13,8 @@ test('catalog, guest isolation, atomic checkout, replay and disk persistence',as
   let db=openDatabase(file);
   t.after(async()=>{db.close();await rm(directory,{recursive:true,force:true})});
   async function call(route,method='GET',data,cookie='') {
-    const request=new Request('https://voltbyte.test/api/'+route,{method,headers:{cookie,'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
+    const csrfToken=cookie&&method!=='GET'&&route!=='session'?await ownerOf(cookie.split('=')[1]):'';
+    const request=new Request('https://voltbyte.test/api/'+route,{method,headers:{cookie,Origin:'https://voltbyte.test','Content-Type':'application/json',...(csrfToken?{'X-CSRF-Token':csrfToken}:{})},body:data===undefined?undefined:JSON.stringify(data)});
     const res=await api(request,db);
     return {status:res.status,data:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0]};
   }

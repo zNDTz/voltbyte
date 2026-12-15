@@ -4,7 +4,17 @@ export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 export function json(value, status = 200, headers = {}) {
-  return Response.json(value, {status, headers: {'Cache-Control': 'private, no-store', ...headers}});
+  const responseHeaders = new Headers({
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-Frame-Options': 'DENY',
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    ...headers
+  });
+  return Response.json(value, {status, headers: responseHeaders});
 }
 export async function body(request) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {

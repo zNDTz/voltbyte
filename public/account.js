@@ -69,13 +69,27 @@ function createAccountUI({requestApi,setPanel,escapeHtml,toast,orderHistory}) {
   }
   function profileForm(account) {
     const identifier=account.provider==='google'?'Google · '+account.email:'Tên đăng nhập · '+account.username;
-    setPanel('Tài khoản của bạn','<p class="muted">'+escapeHtml(identifier)+'</p><form class="accountForm" id="profileForm"><label>Tên hiển thị<input name="name" autocomplete="nickname" maxlength="64" value="'+escapeHtml(account.name)+'" required></label><p role="alert"></p><button class="primary">Lưu thay đổi</button></form><div class="accountLinks"><button class="control" id="accountOrders">Lịch sử đơn hàng</button><button class="control" id="signOut">Đăng xuất</button></div>');
+    const passwordForm=account.provider==='local'?'<details class="passwordSection"><summary>Đổi mật khẩu</summary><form class="accountForm" id="passwordForm"><label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" maxlength="72" required></label><label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required><small>Dùng ít nhất 12 ký tự. Đổi mật khẩu sẽ đăng xuất các thiết bị khác.</small></label><p role="alert"></p><button class="primary">Cập nhật mật khẩu</button></form></details>':'';
+    setPanel('Tài khoản của bạn','<p class="muted">'+escapeHtml(identifier)+'</p><form class="accountForm" id="profileForm"><label>Tên hiển thị<input name="name" autocomplete="nickname" maxlength="64" value="'+escapeHtml(account.name)+'" required></label><p role="alert"></p><button class="primary">Lưu thay đổi</button></form>'+passwordForm+'<div class="accountLinks"><button class="control" id="accountOrders">Lịch sử đơn hàng</button><button class="control" id="signOut">Đăng xuất</button></div>');
     const form=document.getElementById('profileForm');
     const feedback=form.querySelector('[role=alert]');
     form.onsubmit=async event=>{
       event.preventDefault();const submit=form.querySelector('button');submit.disabled=true;
       try{const {account}=await requestApi('account','PATCH',{name:form.elements.name.value});updateBadge(account);feedback.textContent='Đã lưu tên hiển thị.'}
       catch(error){feedback.textContent=errorText(error)}finally{submit.disabled=false}
+    };
+    const password=document.getElementById('passwordForm');
+    if(password)password.onsubmit=async event=>{
+      event.preventDefault();
+      const submit=password.querySelector('button'),message=password.querySelector('[role=alert]');
+      submit.disabled=true;message.textContent='';
+      try {
+        await requestApi('auth/password','POST',Object.fromEntries(new FormData(password)));
+        window.google?.accounts?.id?.disableAutoSelect();
+        changeSession();
+      } catch(error) {
+        message.textContent=errorText(error);submit.disabled=false;
+      }
     };
     document.getElementById('accountOrders').onclick=()=>orderHistory().catch(error=>{feedback.textContent=errorText(error)});
     document.getElementById('signOut').onclick=async()=>{

@@ -21,14 +21,25 @@ const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.replaceWith(document.createRange().createContextualFragment(icon(el.dataset.icon))));
 const money = n => new Intl.NumberFormat('vi-VN').format(n)+' ₫';
+let csrfToken='';
+async function getCsrfToken() {
+  if(csrfToken)return csrfToken;
+  const response=await fetch('/api/account',{credentials:'same-origin',cache:'no-store'});
+  const value=await response.json();
+  if(!response.ok||!value.csrfToken)throw new Error(value.error||'Phiên bảo mật đã hết hạn. Hãy tải lại trang.');
+  csrfToken=value.csrfToken;
+  return csrfToken;
+}
 async function requestApi(path, method='GET', data) {
   const options = {method, credentials:'same-origin', cache:'no-store'};
   if (data !== undefined) {
     options.headers = {'Content-Type':'application/json'};
+    if(method!=='GET'&&path!=='session')options.headers['X-CSRF-Token']=await getCsrfToken();
     options.body = JSON.stringify(data);
   }
   const response = await fetch('/api/'+path,options);
   const value = await response.json();
+  if(path==='account'&&response.ok)csrfToken=value.csrfToken||'';
   if (!response.ok) {
     const error = new Error(value.error || 'Máy chủ chưa xử lý được yêu cầu.');
     error.status = response.status;
@@ -77,18 +88,21 @@ function matching() {
   if($('sort').value==='name')rows.sort((a,b)=>a.name.localeCompare(b.name,'vi'));
   return rows;
 }
-const productImage=(p,lazy=true)=>'<img '+(lazy?'loading="lazy" ':'')+'src="assets/'+p.image+'.webp" alt="'+p.brand+' '+p.name+'">';
+const productImage=(p,lazy=true)=>{
+  const image=/^[a-z0-9_-]+$/i.test(p.image)?p.image:'mark';
+  return '<img '+(lazy?'loading="lazy" ':'')+'src="assets/'+image+'.webp" alt="'+escapeHtml(p.brand)+' '+escapeHtml(p.name)+'">';
+};
 function hero() {
   const i=state.slide, slide=collections[i],p=item(slide.id);
   $('hero').className='hero h'+i;
-  $('hero').innerHTML=(i?'<div class="altArt">'+productImage(p,false)+'</div>':'')+'<div class="heroContent"><div class="heroLabel"><span></span>'+slide.label+'</div><h1>'+slide.title+'</h1><p>'+slide.text+'</p><button class="cta" data-action="detail" data-id="'+p.id+'">Khám phá ngay</button></div><div class="pager" role="group" aria-label="Chọn sản phẩm tiêu điểm">'+collections.map((s,n)=>'<button data-action="slide" data-slide="'+n+'" aria-pressed="'+(i===n)+'" aria-label="Xem '+s.title+'"><span></span></button>').join('')+'</div><div class="heroNav"><span><b>0'+(i+1)+'</b> / 03</span><button data-action="prev" aria-label="Tiêu điểm trước">'+icon('left')+'</button><button data-action="next" aria-label="Tiêu điểm sau">'+icon('right')+'</button></div>';
+  $('hero').innerHTML=(i?'<div class="altArt">'+productImage(p,false)+'</div>':'')+'<div class="heroContent"><div class="heroLabel"><span></span>'+escapeHtml(slide.label)+'</div><h1>'+escapeHtml(slide.title)+'</h1><p>'+escapeHtml(slide.text)+'</p><button class="cta" data-action="detail" data-id="'+escapeHtml(p.id)+'">Khám phá ngay</button></div><div class="pager" role="group" aria-label="Chọn sản phẩm tiêu điểm">'+collections.map((s,n)=>'<button data-action="slide" data-slide="'+n+'" aria-pressed="'+(i===n)+'" aria-label="Xem '+escapeHtml(s.title)+'"><span></span></button>').join('')+'</div><div class="heroNav"><span><b>0'+(i+1)+'</b> / 03</span><button data-action="prev" aria-label="Tiêu điểm trước">'+icon('left')+'</button><button data-action="next" aria-label="Tiêu điểm sau">'+icon('right')+'</button></div>';
 }
 function drawCategories() {
   $('categories').innerHTML=categories.map(c=>'<button class="categoryTile '+(state.category===c.id?'selected':'')+'" data-action="category" data-id="'+c.id+'" aria-pressed="'+(state.category===c.id)+'"><span class="catIcon">'+icon(c.id)+'</span><span>'+c.title+'</span></button>').join('');
 }
 function card(p) {
   const liked=likes.has(p.id);
-  return '<article class="card"><div class="photo"><button class="imageLink" data-action="detail" data-id="'+p.id+'" aria-label="Xem '+p.brand+' '+p.name+'">'+productImage(p)+'</button><span class="type">'+category(p.category).short+'</span><button class="heart '+(liked?'on':'')+'" data-action="like" data-id="'+p.id+'" aria-pressed="'+liked+'" aria-label="Yêu thích '+p.name+'">'+icon('heart')+'</button></div><div class="cardText"><div class="maker">'+p.brand+'</div><h3><button data-action="detail" data-id="'+p.id+'">'+p.name+'</button></h3><div class="tags">'+p.tags.map(t=>'<span>'+t+'</span>').join('')+'</div><div class="priceLine"><strong>'+money(p.price)+'</strong><button class="add" data-action="add" data-id="'+p.id+'" aria-label="Thêm '+p.name+' vào giỏ">'+icon('plus')+'</button></div></div></article>';
+  return '<article class="card"><div class="photo"><button class="imageLink" data-action="detail" data-id="'+escapeHtml(p.id)+'" aria-label="Xem '+escapeHtml(p.brand)+' '+escapeHtml(p.name)+'">'+productImage(p)+'</button><span class="type">'+escapeHtml(category(p.category).short)+'</span><button class="heart '+(liked?'on':'')+'" data-action="like" data-id="'+escapeHtml(p.id)+'" aria-pressed="'+liked+'" aria-label="Yêu thích '+escapeHtml(p.name)+'">'+icon('heart')+'</button></div><div class="cardText"><div class="maker">'+escapeHtml(p.brand)+'</div><h3><button data-action="detail" data-id="'+escapeHtml(p.id)+'">'+escapeHtml(p.name)+'</button></h3><div class="tags">'+p.tags.map(t=>'<span>'+escapeHtml(t)+'</span>').join('')+'</div><div class="priceLine"><strong>'+money(p.price)+'</strong><button class="add" data-action="add" data-id="'+escapeHtml(p.id)+'" aria-label="Thêm '+escapeHtml(p.name)+' vào giỏ">'+icon('plus')+'</button></div></div></article>';
 }
 function render() {
   drawCategories();
@@ -107,14 +121,14 @@ function setPanel(title,html) {
   if(!$('panel').open)$('panel').showModal();
 }
 function detail(p) {
-  setPanel('Chi tiết linh kiện','<div class="detailImage">'+productImage(p,false)+'</div><div class="maker">'+p.brand+' · '+category(p.category).short+'</div><h3 class="detailName">'+p.name+'</h3><strong class="detailPrice">'+money(p.price)+'</strong><dl>'+Object.entries({...p.specs,'Mã sản phẩm':p.sku}).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl><button class="primary full" data-action="add" data-id="'+p.id+'">'+icon('bag')+'Thêm vào giỏ hàng</button>');
+  setPanel('Chi tiết linh kiện','<div class="detailImage">'+productImage(p,false)+'</div><div class="maker">'+escapeHtml(p.brand)+' · '+escapeHtml(category(p.category).short)+'</div><h3 class="detailName">'+escapeHtml(p.name)+'</h3><strong class="detailPrice">'+money(p.price)+'</strong><dl>'+Object.entries({...p.specs,'Mã sản phẩm':p.sku}).map(([k,v])=>'<div><dt>'+escapeHtml(k)+'</dt><dd>'+escapeHtml(v)+'</dd></div>').join('')+'</dl><button class="primary full" data-action="add" data-id="'+escapeHtml(p.id)+'">'+icon('bag')+'Thêm vào giỏ hàng</button>');
 }
 function settings() {
   const mode=document.documentElement.dataset.theme, options=[['light','sun','Sáng'],['dark','moon','Tối']];
   setPanel('Cài đặt','<h3 class="subhead">Giao diện</h3><p class="muted">Lựa chọn của bạn được lưu trên trình duyệt này.</p><div class="themes">'+options.map(([id,sym,title])=>'<button data-action="theme" data-id="'+id+'" aria-pressed="'+(id===mode)+'" class="themeOption '+(id===mode?'chosen':'')+'"><div class="preview '+id+'"><i></i><i></i><i></i></div><span>'+icon(sym)+title+(id===mode?icon('check'):'')+'</span></button>').join('')+'</div>');
 }
 function filters() {
-  function options(list,selected) {return list.map(([id,label])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+label+'</option>').join('')}
+  function options(list,selected) {return list.map(([id,label])=>'<option value="'+escapeHtml(id)+'" '+(id===selected?'selected':'')+'>'+escapeHtml(label)+'</option>').join('')}
   setPanel('Bộ lọc sản phẩm','<form id="filterForm"><label>Danh mục<select name="category">'+options([['','Tất cả danh mục'],...categories.map(c=>[c.id,c.title])],state.category)+'</select></label><label>Thương hiệu<select name="brand">'+options([['','Tất cả thương hiệu'],...[...new Set(products.map(p=>p.brand))].sort().map(b=>[b,b])],state.brand)+'</select></label><label>Mức giá<select name="budget">'+options([['','Tất cả mức giá'],...['2000000','3000000','5000000','10000000'].map(s=>[s,'Đến '+money(+s)])],state.budget)+'</select></label><div class="formActions"><button type="button" class="control" data-action="resetFilters">Xóa bộ lọc</button><button class="primary" type="submit">Áp dụng</button></div></form>');
   $('filterForm').onsubmit=e=>{e.preventDefault();Object.assign(state,Object.fromEntries(new FormData(e.target)));$('panel').close();render();toCatalog()};
 }
@@ -122,7 +136,7 @@ function refreshCart(){$('count').textContent=Object.values(cart).reduce((a,b)=>
 function cartSubtotal(){return Object.entries(cart).reduce((sum,[id,qty])=>sum+item(id).price*qty,0)}
 function showCart() {
   const rows=Object.entries(cart),sum=cartSubtotal();
-  setPanel('Giỏ hàng', rows.length?rows.map(([id,n])=>{const p=item(id);return '<div class="cartRow">'+productImage(p)+'<div><strong>'+p.name+'</strong><small>'+money(p.price)+'</small><div class="qty"><button data-action="decrease" data-id="'+id+'" aria-label="Giảm số lượng">'+icon('minus')+'</button><span>'+n+'</span><button data-action="increase" data-id="'+id+'" aria-label="Tăng số lượng" '+(n>=99?'disabled':'')+'>'+icon('plus')+'</button></div></div><button class="ico" data-action="remove" data-id="'+id+'" aria-label="Xóa '+p.name+'">'+icon('trash')+'</button></div>'}).join('')+'<div class="total">Tạm tính<strong>'+money(sum)+'</strong></div><p class="muted">Đơn hàng được mô phỏng, không thu tiền thật.</p><button class="primary full" data-action="checkout">'+icon('bag')+'Tiếp tục đặt hàng</button>':'<div class="empty">'+icon('bag')+'<h3>Giỏ hàng đang trống</h3><p>Chọn một linh kiện để bắt đầu cấu hình của bạn.</p><button class="primary" data-action="browse">Khám phá linh kiện</button></div>');
+  setPanel('Giỏ hàng', rows.length?rows.map(([id,n])=>{const p=item(id);return '<div class="cartRow">'+productImage(p)+'<div><strong>'+escapeHtml(p.name)+'</strong><small>'+money(p.price)+'</small><div class="qty"><button data-action="decrease" data-id="'+escapeHtml(id)+'" aria-label="Giảm số lượng">'+icon('minus')+'</button><span>'+n+'</span><button data-action="increase" data-id="'+escapeHtml(id)+'" aria-label="Tăng số lượng" '+(n>=99?'disabled':'')+'>'+icon('plus')+'</button></div></div><button class="ico" data-action="remove" data-id="'+escapeHtml(id)+'" aria-label="Xóa '+escapeHtml(p.name)+'">'+icon('trash')+'</button></div>'}).join('')+'<div class="total">Tạm tính<strong>'+money(sum)+'</strong></div><p class="muted">Đơn hàng được mô phỏng, không thu tiền thật.</p><button class="primary full" data-action="checkout">'+icon('bag')+'Tiếp tục đặt hàng</button>':'<div class="empty">'+icon('bag')+'<h3>Giỏ hàng đang trống</h3><p>Chọn một linh kiện để bắt đầu cấu hình của bạn.</p><button class="primary" data-action="browse">Khám phá linh kiện</button></div>');
   $('panelBody').insertAdjacentHTML('beforeend','<button class="historyLink" data-action="orders">Xem lịch sử đơn hàng</button>');
 }
 function checkoutForm() {

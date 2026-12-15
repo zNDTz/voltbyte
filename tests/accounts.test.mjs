@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {generateKeyPair, SignJWT} from 'jose';
 import {api} from '../server/api.mjs';
 import {openDatabase} from '../server/sqlite.mjs';
+import {ownerOf} from '../server/http.mjs';
 
 function client(db,options={}) {
   let cookie='';
   return async function call(path,method='GET',value) {
+    const csrfToken=cookie&&method!=='GET'&&path!=='session'?await ownerOf(cookie.split('=')[1]):'';
     const response=await api(new Request('https://voltbyte.test/api/'+path,{
-      method,headers:{cookie,'Content-Type':'application/json'},
+      method,headers:{cookie,Origin:'https://voltbyte.test','Content-Type':'application/json',...(csrfToken?{'X-CSRF-Token':csrfToken}:{})},
       body:value===undefined?undefined:JSON.stringify(value)
     }),db,options);
     if(response.headers.has('set-cookie'))cookie=response.headers.get('set-cookie').split(';')[0];

@@ -44,6 +44,14 @@ Voltbyte xác minh chữ ký và các trường của Google ID token trên back
 
 Các yêu cầu có nội dung dùng JSON. Khi giỏ đã thay đổi ở tab khác, API trả 409 và giao diện tải lại giỏ. Máy chủ tính lại phí giao và tổng đơn từ dữ liệu sản phẩm trong cơ sở dữ liệu.
 
+## Bảo mật tài khoản và phiên
+
+- API yêu cầu xác thực nguồn và CSRF token theo phiên cho các thao tác thay đổi dữ liệu. Cookie phiên dùng `HttpOnly`, `SameSite=Lax` và `Secure` khi chạy HTTPS.
+- Mật khẩu được băm bằng bcrypt cost 12. Đăng nhập giới hạn 12 lần mỗi tên tài khoản và 80 lần mỗi địa chỉ IP trong 10 phút. Mật khẩu sai trả thông báo chung.
+- Người dùng local có thể đổi mật khẩu. Khi đổi, phiên hiện tại được cấp token mới và các phiên khác bị thu hồi. Tài khoản Google không có mật khẩu Voltbyte.
+- Trang áp dụng Content Security Policy, chặn nhúng iframe, giảm lộ referrer và tắt camera, microphone, định vị cùng thanh toán trình duyệt.
+- Thông tin giao hàng trong đơn mô phỏng vẫn được lưu trong SQLite/D1. Chỉ nhập dữ liệu giả khi chạy demo.
+
 ## Kiểm thử và build
 
 Chạy `npm test` để kiểm tra với SQLite tạm. Để tạo bản triển khai Sites, chạy `npm ci` rồi `npm run build`. Sau khi sửa schema, dùng `npm run db:generate` để tạo migration tiếp theo.

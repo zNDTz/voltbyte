@@ -35,3 +35,6 @@ footer{border-top:1px solid var(--border);background:var(--surface)}footer .wrap
 .paymentHint,.formError{margin:0;color:var(--soft);font-size:13px}.formError{color:#b54732}.formError:empty{display:none}
 .orderStatus{display:inline-block;margin:8px 0;padding:3px 9px;border-radius:16px;background:var(--tint);color:var(--inkgreen);font-size:13px;font-weight:650}
 .orderAddress{padding:10px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.6}
+.passwordSection{margin-top:18px;border-top:1px solid var(--border);padding-top:12px}
+.passwordSection summary{cursor:pointer;font-weight:650;color:var(--inkgreen)}
+.passwordSection .accountForm{margin-top:13px}.passwordSection small{color:var(--soft);font-weight:400}
