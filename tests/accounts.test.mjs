@@ -20,7 +20,7 @@ test('local accounts carry carts, orders and profile across sign-ins',async t=>{
   const a=client(db), b=client(db);
   const user={username:'test.user',password:'sample-password-for-tests',name:'Người dùng'};
   await a('session','POST',{legacyCart:{ventus:1}});
-  await a('orders','POST',{revision:0,requestId:crypto.randomUUID()});
+  await a('orders','POST',{revision:0,requestId:crypto.randomUUID(),recipientName:'Nguyen An',recipientPhone:'0912345678',shippingAddress:'12 Demo Street, Hanoi',shippingMethod:'standard',paymentMethod:'cod'});
   await a('cart','PUT',{productId:'vengeance',revision:1,quantity:2});
   assert.equal((await a('auth/register','POST',user)).status,200);
   assert.equal((await a('account')).data.account.name,user.name);

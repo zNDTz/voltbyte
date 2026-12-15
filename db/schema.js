@@ -20,7 +20,14 @@ export const carts = sqliteTable('carts', {
 export const orders = sqliteTable('orders', {
   id: text('id').primaryKey(),
   owner: text('owner').notNull().references(() => carts.owner),
-  createdAt: text('created_at').notNull()
+  createdAt: text('created_at').notNull(),
+  recipientName: text('recipient_name').notNull().default(''),
+  recipientPhone: text('recipient_phone').notNull().default(''),
+  shippingAddress: text('shipping_address').notNull().default(''),
+  shippingMethod: text('shipping_method').notNull().default('standard'),
+  shippingFee: integer('shipping_fee').notNull().default(0),
+  paymentMethod: text('payment_method').notNull().default('cod'),
+  status: text('status').notNull().default('processing')
 }, t => [index('orders_owner_created').on(t.owner, t.createdAt)]);
 export const lines = sqliteTable('order_lines', {
   orderId: text('order_id').notNull().references(() => orders.id),

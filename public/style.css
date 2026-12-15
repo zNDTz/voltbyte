@@ -28,3 +28,10 @@ footer{border-top:1px solid var(--border);background:var(--surface)}footer .wrap
 .accountTabs [aria-pressed=true]{background:var(--tint);color:var(--inkgreen);border-color:var(--inkgreen)}
 .accountLinks{margin:17px 0 0;flex-wrap:wrap;justify-content:space-between}.accountGoogle{display:grid;justify-items:center;margin-top:16px;padding-top:15px;border-top:1px solid var(--border)}.accountGoogle:empty{display:none}
 .accountForm [role=alert]:empty{display:none}.accountForm [role=alert]{color:var(--text);font-size:14px}.accountGoogle p{margin:0;font-size:13px;color:var(--soft);text-align:center}
+.checkoutForm{display:grid;gap:12px}.checkoutForm label{display:grid;gap:5px;font-size:14px;font-weight:650}
+.checkoutForm input,.checkoutForm textarea,.checkoutForm select{width:100%;padding:10px 11px;border:1px solid var(--border);border-radius:7px;background:var(--well);color:var(--text);font:inherit;font-weight:400}
+.checkoutForm textarea{resize:vertical;min-height:66px}.demoNotice{padding:10px 12px;margin:0;background:var(--tint);border-radius:7px;color:var(--inkgreen);font-size:14px}
+.checkoutForm .total{margin:0}.checkoutForm .checkoutTotal{border-top:1px solid var(--border);padding-top:10px;font-size:18px;font-weight:750}
+.paymentHint,.formError{margin:0;color:var(--soft);font-size:13px}.formError{color:#b54732}.formError:empty{display:none}
+.orderStatus{display:inline-block;margin:8px 0;padding:3px 9px;border-radius:16px;background:var(--tint);color:var(--inkgreen);font-size:13px;font-weight:650}
+.orderAddress{padding:10px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.6}

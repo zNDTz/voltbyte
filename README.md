@@ -34,13 +34,15 @@ Voltbyte xác minh chữ ký và các trường của Google ID token trên back
 | POST | `/api/session` | Mở hoặc tiếp tục phiên khách |
 | GET | `/api/cart` | Đọc giỏ và số phiên bản |
 | PUT | `/api/cart` | Gửi `productId`, `quantity` và `revision` để đổi số lượng |
-| POST | `/api/orders` | Tạo đơn với `requestId` (UUID v4) và `revision`; gửi lại cùng mã sẽ nhận lại đơn đã tạo |
+| POST | `/api/orders` | Tạo đơn với mã yêu cầu, phiên bản giỏ, người nhận, điện thoại, địa chỉ, phương thức giao và thanh toán; gửi lại cùng mã sẽ nhận lại đơn đã tạo |
 | GET | `/api/orders` | Lịch sử đơn của khách hoặc tài khoản đang đăng nhập |
 | GET, PATCH | `/api/account` | Đọc hồ sơ hoặc sửa tên hiển thị |
 | POST | `/api/auth/register`, `/api/auth/login` | Đăng ký và đăng nhập bằng tên người dùng |
 | POST | `/api/auth/google`, `/api/auth/logout` | Đăng nhập Google hoặc kết thúc phiên |
 
-Các yêu cầu có nội dung dùng JSON. Khi giỏ đã thay đổi ở tab khác, API trả 409 và giao diện tải lại giỏ.
+Ở bước thanh toán mô phỏng, giao tiêu chuẩn miễn phí với đơn từ 5.000.000 ₫, giao nhanh tính 55.000 ₫ và giao tiêu chuẩn tính 30.000 ₫ cho đơn thấp hơn. Chuyển khoản chỉ là lựa chọn demo, không phát sinh thanh toán. Đơn và thông tin nhận hàng được lưu để xem trong lịch sử. Hãy dùng thông tin giả lập khi thử sản phẩm.
+
+Các yêu cầu có nội dung dùng JSON. Khi giỏ đã thay đổi ở tab khác, API trả 409 và giao diện tải lại giỏ. Máy chủ tính lại phí giao và tổng đơn từ dữ liệu sản phẩm trong cơ sở dữ liệu.
 
 ## Kiểm thử và build
 

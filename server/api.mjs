@@ -43,13 +43,19 @@ async function updateCart(request, db, owner, current) {
   return json({items,revision:revision+1});
 }
 async function receipts(db, owner, id) {
-  const sql = `SELECT o.id,o.created_at,l.name,l.price,l.quantity FROM orders o
+  const sql = `SELECT o.id,o.created_at,o.recipient_name,o.recipient_phone,o.shipping_address,
+    o.shipping_method,o.shipping_fee,o.payment_method,o.status,l.name,l.price,l.quantity FROM orders o
     JOIN order_lines l ON l.order_id=o.id WHERE o.owner=? ${id ? 'AND o.id=?' : ''}
     ORDER BY o.created_at DESC,o.id,l.product_id`;
   const {results} = await stmt(db,sql,owner,...(id ? [id] : [])).all();
   const byId = new Map();
   for (const line of results) {
-    const order = byId.get(line.id) ?? {id:line.id,createdAt:line.created_at,total:0,lines:[]};
+    const order = byId.get(line.id) ?? {
+      id:line.id,createdAt:line.created_at,recipientName:line.recipient_name,
+      recipientPhone:line.recipient_phone,shippingAddress:line.shipping_address,
+      shippingMethod:line.shipping_method,shippingFee:line.shipping_fee,
+      paymentMethod:line.payment_method,status:line.status,total:line.shipping_fee,lines:[]
+    };
     order.lines.push({name:line.name,quantity:line.quantity,price:line.price});
     order.total += line.quantity * line.price;
     byId.set(line.id,order);
@@ -57,19 +63,30 @@ async function receipts(db, owner, id) {
   return [...byId.values()];
 }
 async function checkout(request,db,owner,current) {
-  const {requestId, revision} = await body(request);
+  const {requestId, revision, recipientName, recipientPhone, shippingAddress, shippingMethod, paymentMethod} = await body(request);
   if (typeof requestId !== 'string' || !uuid.test(requestId)) throw new ApiError(400,'Mã yêu cầu không hợp lệ.');
   const previous = (await receipts(db,owner,requestId))[0];
   if (previous) return json(previous);
   if (revision !== current.revision) throw conflict();
-  if (!Object.keys(cartState(current).items).length) throw new ApiError(400,'Giỏ hàng đang trống.');
+  const items = cartState(current).items;
+  if (!Object.keys(items).length) throw new ApiError(400,'Giỏ hàng đang trống.');
+  if (typeof recipientName!=='string' || recipientName.trim().length<2 || Array.from(recipientName.trim()).length>80) throw new ApiError(400,'Tên người nhận cần từ 2 đến 80 ký tự.');
+  if (typeof recipientPhone!=='string' || !/^(?:\+?84|0)(?:\d[ .-]?){8,10}\d$/.test(recipientPhone.trim())) throw new ApiError(400,'Vui lòng nhập số điện thoại Việt Nam hợp lệ.');
+  if (typeof shippingAddress!=='string' || shippingAddress.trim().length<8 || Array.from(shippingAddress.trim()).length>240) throw new ApiError(400,'Địa chỉ nhận hàng cần từ 8 đến 240 ký tự.');
+  if (!['standard','express'].includes(shippingMethod)) throw new ApiError(400,'Phương thức giao hàng không hợp lệ.');
+  if (!['cod','transfer_demo'].includes(paymentMethod)) throw new ApiError(400,'Phương thức thanh toán không hợp lệ.');
+  const productsById = new Map((await catalog(db)).map(p=>[p.id,p]));
+  const subtotal = Object.entries(items).reduce((sum,[id,quantity])=>sum+(productsById.get(id)?.price||0)*quantity,0);
+  const shippingFee = shippingMethod==='express'?55000:(subtotal>=5000000?0:30000);
+  const status = paymentMethod==='transfer_demo'?'awaiting_payment':'processing';
   // Each statement uses the same cart version. The batch commits the receipt,
   // its price snapshots and clearing the cart as one transaction.
   const guard = "FROM carts WHERE owner=? AND revision=? AND items <> '{}'";
   let changes;
   try {
     [changes] = await db.batch([
-      stmt(db,'INSERT INTO orders (id,owner,created_at) SELECT ?,owner,? '+guard,requestId,new Date().toISOString(),owner,revision),
+      stmt(db,`INSERT INTO orders (id,owner,created_at,recipient_name,recipient_phone,shipping_address,shipping_method,shipping_fee,payment_method,status)
+        SELECT ?,owner,?,?,?,?,?,?,?,? ${guard}`,requestId,new Date().toISOString(),recipientName.trim(),recipientPhone.trim(),shippingAddress.trim(),shippingMethod,shippingFee,paymentMethod,status,owner,revision),
       stmt(db,`INSERT INTO order_lines (order_id,product_id,name,price,quantity)
         SELECT ?,p.id,p.name,p.price,j.value FROM carts c,json_each(c.items) j
         JOIN products p ON p.id=j.key WHERE c.owner=? AND c.revision=?`,requestId,owner,revision),

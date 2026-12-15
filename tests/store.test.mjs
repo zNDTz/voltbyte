@@ -27,7 +27,8 @@ test('catalog, guest isolation, atomic checkout, replay and disk persistence',as
   assert.equal((await mutate(1,0)).status,200);
   assert.equal((await mutate(4,0)).status,409);
   const requestId=crypto.randomUUID();
-  const order=()=>call('orders','POST',{requestId,revision:1,total:1},guest.cookie);
+  const checkout={recipientName:'Nguyen An',recipientPhone:'0912345678',shippingAddress:'12 Demo Street, Hanoi',shippingMethod:'standard',paymentMethod:'cod'};
+  const order=()=>call('orders','POST',{requestId,revision:1,...checkout},guest.cookie);
   // Force a mid-checkout error and verify that the cart and order tables roll back together.
   db.prepare("CREATE TRIGGER test_failure BEFORE INSERT ON order_lines BEGIN SELECT RAISE(ABORT,'test rollback'); END").run();
   assert.equal((await order()).status,500);
@@ -39,7 +40,7 @@ test('catalog, guest isolation, atomic checkout, replay and disk persistence',as
   assert.equal(results[0].data.total,18990000*2+2790000);
   assert.equal(results[0].data.lines.length,2);
   assert.deepEqual((await call('cart','GET',undefined,guest.cookie)).data.items,{});
-  assert.equal((await call('orders','POST',{requestId:crypto.randomUUID(),revision:2},guest.cookie)).status,400);
+  assert.equal((await call('orders','POST',{requestId:crypto.randomUUID(),revision:2,...checkout},guest.cookie)).status,400);
   await mutate(2,2);
   await order();
   db.close();db=openDatabase(file);
